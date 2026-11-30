@@ -1,0 +1,25 @@
+{
+  "name": "ai-refund-agent",
+  "version": "1.0.0",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node --watch server/server.js",
+    "seed": "node server/scripts/seed.js",
+    "eval": "node server/evals/agentEval.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "ioredis": "^5.4.1",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.5.0",
+    "openai": "^4.52.0",
+    "pino": "^9.2.0",
+    "pino-pretty": "^11.2.1",
+    "uuid": "^10.0.0",
+    "zod": "^3.23.8"
+  }
+}
