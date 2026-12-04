@@ -33,10 +33,16 @@ app.use((err, req, res, next) => {
 async function start() {
   await mongoose.connect(config.MONGO_URI);
   logger.info("MongoDB connected");
-  app.listen(config.PORT, () => logger.info({ port: config.PORT }, "Server listening"));
+  if (process.env.VERCEL !== "1") {
+    app.listen(config.PORT, () =>
+      logger.info({ port: config.PORT }, "Server listening")
+    );
+  }
 }
 
 start().catch((err) => {
   logger.error({ error: err.message }, "Fatal startup error");
   process.exit(1);
 });
+
+module.exports = app;
