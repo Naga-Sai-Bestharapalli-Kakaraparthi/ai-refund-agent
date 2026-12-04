@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RefundGuard AI — Live Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            surface: "#0b0f19",
+            card: "#111827",
+            border: "#1f2937",
+            accent: "#38bdf8",
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-surface text-slate-100 min-h-screen antialiased">
+  <div class="max-w-5xl mx-auto px-4 py-8 space-y-6">
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+      <div>
+        <div class="inline-flex items-center gap-2 text-xs font-medium px-2.5 py-1 rounded-full bg-sky-500/10 text-sky-300 border border-sky-500/20 mb-2">
+          <span id="modeDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="modeLabel">Connecting...</span>
+        </div>
+        <h1 class="text-2xl font-bold tracking-tight">RefundGuard AI</h1>
+        <p class="text-sm text-slate-400">Lightweight interactive demo for policy-checked refunds, approvals &amp; idempotent retries.</p>
+      </div>
+      <div class="text-xs text-slate-400 font-mono bg-card border border-border px-3 py-2 rounded-lg">
+        Key: <span id="idemKeyDisplay" class="text-slate-200">—</span>
+      </div>
+    </header>
+
+    <!-- Main Grid -->
+    <main class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Left: Interactive Controls -->
+      <section class="bg-card border border-border rounded-xl p-5 space-y-4">
+        <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Quick Scenarios</div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button data-preset="auto" class="preset-btn text-left p-3 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-border transition">
+            <div class="text-xs font-semibold text-emerald-400">Auto Refund</div>
+            <div class="text-xs text-slate-400 mt-0.5">ORD-1001 · ₹500</div>
+          </button>
+          <button data-preset="hitl" class="preset-btn text-left p-3 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-border transition">
+            <div class="text-xs font-semibold text-amber-400">Approval Flow</div>
+            <div class="text-xs text-slate-400 mt-0.5">ORD-1002 · ₹2,500</div>
+          </button>
+          <button data-preset="replay" class="preset-btn text-left p-3 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-border transition">
+            <div class="text-xs font-semibold text-sky-400">Retry Replay</div>
+            <div class="text-xs text-slate-400 mt-0.5">Same Idempotency-Key</div>
+          </button>
+        </div>
+
+        <form id="agentForm" class="space-y-3 pt-1">
+          <label for="promptInput" class="block text-xs uppercase tracking-wider text-slate-400 font-semibold">
+            Customer Request
+          </label>
+          <textarea
+            id="promptInput"
+            rows="3"
+            class="w-full rounded-lg bg-slate-950 border border-border focus:border-sky-500 focus:outline-none p-3 text-sm text-slate-100"
+            placeholder="e.g., Refund order ORD-1001 because the item arrived damaged"
+          >Refund order ORD-1001 because the item arrived damaged</textarea>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button
+              id="runBtn"
+              type="submit"
+              class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition"
+            >
+              Run Agent
+            </button>
+            <button
+              id="newKeyBtn"
+              type="button"
+              class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition"
+            >
+              New Idempotency Key
+            </button>
+          </div>
+        </form>
+
+        <!-- Confirmation Box (shown when pendingAction is returned) -->
+        <div id="confirmBox" class="hidden rounded-lg border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-2.5">
+          <div class="text-xs font-semibold text-amber-300">Confirmation Required</div>
+          <p id="confirmSummary" class="text-xs text-slate-200"></p>
+          <button
+            id="confirmBtn"
+            type="button"
+            class="px-3.5 py-1.5 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-xs transition"
+          >
+            Confirm &amp; Execute
+          </button>
+        </div>
+      </section>
+
+      <!-- Right: Output & Telemetry -->
+      <section class="bg-card border border-border rounded-xl p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Agent Response</span>
+          <div class="flex items-center gap-2 text-xs font-mono">
+            <span id="statusBadge" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300">Idle</span>
+            <span id="latencyBadge" class="text-slate-400">— ms</span>
+          </div>
+        </div>
+
+        <div id="replyBox" class="rounded-lg bg-slate-950 border border-border p-3.5 text-sm text-slate-200 min-h-[76px]">
+          Click a scenario or hit <span class="font-semibold text-white">Run Agent</span> to test the flow.
+        </div>
+
+        <div>
+          <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1.5">Payload Inspector</div>
+          <pre id="jsonBox" class="rounded-lg bg-slate-950 border border-border p-3.5 text-xs font-mono text-sky-300 overflow-x-auto max-h-64">{ "ready": true }</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const state = {
+      token: null,
+      liveBackend: false,
+      idempotencyKey: makeKey(),
+      lastKey: null,
+      pendingAction: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function makeKey() {
+      return (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + "-" + Math.random().toString(16).slice(2));
+    }
+
+    function refreshKeyDisplay() {
+      $("idemKeyDisplay").textContent = state.idempotencyKey.slice(0, 18) + "...";
+    }
+
+    function setMode(isLive) {
+      state.liveBackend = isLive;
+      $("modeDot").className = "w-2 h-2 rounded-full " + (isLive ? "bg-emerald-400" : "bg-amber-400");
+      $("modeLabel").textContent = isLive ? "Live API Connected" : "Local Demo Fallback";
+    }
+
+    async function initAuth() {
+      refreshKeyDisplay();
+      try {
+        const res = await fetch("/api/demo-token");
+        if (!res.ok) throw new Error("No token route");
+        const data = await res.json();
+        if (data.token) {
+          state.token = data.token;
+          setMode(true);
+          return;
+        }
+      } catch (_) {}
+      setMode(false);
+    }
+
+    function simulateResponse(message, confirmationToken, pendingAction) {
+      if (confirmationToken && pendingAction) {
+        return {
+          status: 200,
+          data: {
+            reply: `Confirmed and completed ${pendingAction.action} for ${pendingAction.resourceId}. Audit entry recorded.`,
+            requestId: makeKey(),
+            pendingAction: null,
+            executedWithToken: true,
+          },
+        };
+      }
+      if (/ORD-1002/i.test(message)) {
+        const token = "demo-confirm-" + Math.random().toString(36).slice(2, 8);
+        return {
+          status: 200,
+          data: {
+            reply: "Order ORD-1002 is ₹2,500.00 (above the ₹1,000 auto-approval limit). Please confirm to process this refund.",
+            requestId: makeKey(),
+            pendingAction: {
+              token,
+              action: "processRefund",
+              resourceId: "ORD-1002",
+              summary: "Refund ₹2,500.00 for order ORD-1002?",
+            },
+          },
+        };
+      }
+      return {
+        status: 200,
+        data: {
+          reply: "Refund of ₹500.00 auto-approved and processed for order ORD-1001 (delivered within 14 days).",
+          requestId: makeKey(),
+          pendingAction: null,
+        },
+      };
+    }
+
+    async function sendAgentRequest(message, extra = {}) {
+      const t0 = performance.now();
+      const keyToUse = extra.idempotencyKey || state.idempotencyKey;
+      state.lastKey = keyToUse;
+
+      let status = 200;
+      let payload;
+
+      try {
+        if (!state.liveBackend) throw new Error("Fallback mode");
+        const headers = {
+          "Content-Type": "application/json",
+          "Idempotency-Key": keyToUse,
+        };
+        if (state.token) headers.Authorization = `Bearer ${state.token}`;
+
+        const body = { message };
+        if (extra.confirmationToken) body.confirmationToken = extra.confirmationToken;
+        if (extra.pendingAction) body.pendingAction = extra.pendingAction;
+
+        const res = await fetch("/api/agent", {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+        });
+        status = res.status;
+        payload = await res.json();
+      } catch (_) {
+        const sim = simulateResponse(message, extra.confirmationToken, extra.pendingAction);
+        status = sim.status;
+        payload = sim.data;
+      }
+
+      const elapsed = Math.round(performance.now() - t0);
+      $("statusBadge").textContent = `HTTP ${status}`;
+      $("latencyBadge").textContent = `${elapsed} ms`;
+      $("replyBox").textContent = payload.reply || JSON.stringify(payload);
+      $("jsonBox").textContent = JSON.stringify(payload, null, 2);
+
+      if (payload.pendingAction && payload.pendingAction.token) {
+        state.pendingAction = payload.pendingAction;
+        $("confirmSummary").textContent = payload.pendingAction.summary || `Confirm ${payload.pendingAction.action}?`;
+        $("confirmBox").classList.remove("hidden");
+      } else {
+        state.pendingAction = null;
+        $("confirmBox").classList.add("hidden");
+      }
+
+      if (!extra.keepKey) {
+        state.idempotencyKey = makeKey();
+        refreshKeyDisplay();
+      }
+    }
+
+    $("agentForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const msg = $("promptInput").value.trim();
+      if (!msg) return;
+      sendAgentRequest(msg);
+    });
+
+    $("newKeyBtn").addEventListener("click", () => {
+      state.idempotencyKey = makeKey();
+      refreshKeyDisplay();
+    });
+
+    $("confirmBtn").addEventListener("click", async () => {
+      if (!state.pendingAction) return;
+      await sendAgentRequest("Yes, I confirm this action.", {
+        confirmationToken: state.pendingAction.token,
+        pendingAction: state.pendingAction,
+      });
+    });
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const type = btn.dataset.preset;
+        if (type === "auto") {
+          $("promptInput").value = "Refund order ORD-1001 because the item arrived damaged";
+          await sendAgentRequest($("promptInput").value);
+        } else if (type === "hitl") {
+          $("promptInput").value = "Refund order ORD-1002 because the wrong item was delivered";
+          await sendAgentRequest($("promptInput").value);
+        } else if (type === "replay") {
+          const reuseKey = state.lastKey || state.idempotencyKey;
+          $("promptInput").value = "Refund order ORD-1001 because the item arrived damaged";
+          await sendAgentRequest($("promptInput").value, { idempotencyKey: reuseKey, keepKey: true });
+        }
+      });
+    });
+
+    initAuth();
+  </script>
+</body>
+</html>
